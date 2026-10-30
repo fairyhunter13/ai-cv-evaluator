@@ -2,11 +2,20 @@
 type: Defect
 resource: Makefile
 title: make test-e2e runs zero tests and exits 0
-description: Every E2E target filters on -run TestE2E_Core_RateLimitFriendly$, a name no test has, so the README's E2E command passes vacuously.
+description: Every E2E target filtered on -run TestE2E_Core_RateLimitFriendly$, a name no test has, so the README's E2E command passed vacuously. Fixed 2026-10-30.
 tags: [e2e, ci, testing]
 status: stable
 generated: {by: claude/opus-5, at: 2026-08-17T00:00:00Z}
 ---
+
+
+# Fixed 2026-10-30
+
+The stale targets (`test-e2e-core`, `run-e2e-core`, `run-e2e-core-repeat`) are gone. `test-e2e`,
+`test-e2e-ci` and `run-e2e-ci` run `TestE2E_Core_SingleJob` through one macro that exits 1 unless
+the log holds `--- PASS: TestE2E_Core_SingleJob`. `run-e2e-ci` now runs against a fake provider
+(`cmd/fakeai`) and the tag deploy gate no longer spends provider quota. `run-e2e-live` is the
+manual live run.
 
 # What is wrong
 

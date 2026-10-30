@@ -20,6 +20,11 @@ on:
         required: false
         default: ""
         type: string
+      e2e_live:
+        description: "Also run the E2E test against live providers (spends quota)"
+        required: false
+        default: false
+        type: boolean
   push:
     tags:
       - "v*"
@@ -375,9 +380,6 @@ jobs:
           make decrypt-env
       - name: Run minimal CI E2E tests (pre-deploy gate)
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENROUTER_API_KEY_2: ${{ secrets.OPENROUTER_API_KEY_2 }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           E2E_SMOKE: "1"
         run: |
           make decrypt-test-cv
@@ -387,6 +389,18 @@ jobs:
             make run-e2e-ci E2E_CLEAR_DUMP=true E2E_START_SERVICES=true \
               E2E_BASE_URL="http://localhost:${APP_PORT}/v1" \
               E2E_LOG_DIR="${LOG_DIR}" E2E_PARALLEL=1
+          make clean-test-cv
+      - name: Run live-provider E2E (manual, spends quota)
+        if: ${{ inputs.e2e_live }}
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY_2: ${{ secrets.OPENROUTER_API_KEY_2 }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          make decrypt-test-cv
+          APP_PORT="${PORT:-8080}"
+          DOCKER_COMPOSE_FILES="docker-compose.yml" \
+            make run-e2e-live E2E_BASE_URL="http://localhost:${APP_PORT}/v1"
           make clean-test-cv
 
   deploy:

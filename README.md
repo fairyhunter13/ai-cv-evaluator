@@ -257,7 +257,9 @@ sops secrets/env.production.sops.yaml
   ```
 - E2E (tagged):
   ```bash
-  make test-e2e  # assumes running app stack
+  make test-e2e     # single-job test against an already running stack
+  make run-e2e-ci   # start the stack with the fake provider, run the test, clean up
+  make run-e2e-live # same, against live providers (manual, spends quota)
   ```
 
 ## Deployment (Overview)
@@ -285,7 +287,9 @@ Environment variables (see `.env.sample`):
   model environment variable.
 - Embeddings are performed via OpenAI; set `OPENAI_API_KEY` and `EMBEDDINGS_MODEL` (default
   `text-embedding-3-small`). If `OPENAI_API_KEY` is not set, embeddings and RAG are skipped.
-- E2E tests run against live providers (no stub/mock). Ensure `OPENROUTER_API_KEY` (and
-  `OPENAI_API_KEY` for RAG) are present before running E2E.
+- E2E tests (`make run-e2e-ci`) call a local fake provider (`cmd/fakeai`, wired by
+  `docker-compose.e2e-fake.yml`), so they cost nothing and need no provider keys. Run
+  `make run-e2e-live` by hand for a smoke test against the live providers; it needs
+  `OPENROUTER_API_KEY` (and `OPENAI_API_KEY` for RAG).
 - Frontend separation: Set `FRONTEND_SEPARATED=true` to enable API-only backend mode.
 

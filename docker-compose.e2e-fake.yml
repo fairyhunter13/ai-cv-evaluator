@@ -1,0 +1,32 @@
+# Overlay for E2E: the app and worker call a local fake provider instead of
+# OpenRouter, Groq and OpenAI. `environment` wins over the `.env` file, so the
+# real keys in .env are never sent anywhere.
+# Use: docker compose -f docker-compose.yml -f docker-compose.e2e-fake.yml up
+
+x-fake-providers: &fake-providers
+  OPENROUTER_BASE_URL: http://fakeai:8089/v1
+  OPENROUTER_API_KEY: fake-key
+  OPENROUTER_API_KEY_2: ""
+  GROQ_BASE_URL: http://fakeai:8089/v1
+  GROQ_API_KEY: fake-key
+  GROQ_API_KEY_2: ""
+  OPENAI_BASE_URL: http://fakeai:8089/v1
+  OPENAI_API_KEY: fake-key
+
+services:
+  fakeai:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.fakeai
+    image: ghcr.io/fairyhunter13/ai-cv-evaluator:dev-fakeai
+    restart: unless-stopped
+
+  app:
+    depends_on:
+      - fakeai
+    environment: *fake-providers
+
+  worker:
+    depends_on:
+      - fakeai
+    environment: *fake-providers

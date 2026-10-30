@@ -473,91 +473,42 @@ clean-test-cv:
 	pkgs=$$($(GO) list ./... | grep -v "/cmd/" | grep -v "/mocks" | grep -v "/test/e2e"); \
 	$(GO) test -v -race -timeout=180s -failfast -parallel=4 -count=1 -coverprofile=$(COVERAGE_DIR)/coverage.unit.out $$pkgs
 
- test-e2e:
-	$(MAKE) test-e2e-core
+test-e2e: test-e2e-single
 
-# --- Rate-Limit-Friendly Core E2E Suite ---------------------------------------
-# These targets run a lightweight E2E suite designed to be safe to run multiple
-# times consecutively without hitting provider rate limits.
+# --- Core E2E suite -----------------------------------------------------------
+# The E2E suite has one test, TestE2E_Core_SingleJob (test/e2e/core_e2e_test.go).
+# By default the app and worker call a local fake provider (cmd/fakeai, wired by
+# docker-compose.e2e-fake.yml), so a run costs nothing and never hits a rate limit.
+# One job makes 3 chat calls, 2 embedding calls and 1 model-list call.
 #
-# Algorithm:
-#   - Uses minimal CV/project texts (~50-100 chars) to minimize tokens
-#   - Runs only 3 jobs with 15s cooldown between each
-#   - Each job makes ~3 LLM calls via the multi-step evaluation chain
-#   - Total: ~9 LLM calls over ~3 minutes = ~3 RPM (well under 30 RPM limit)
-#   - 4 provider accounts (2 Groq + 2 OpenRouter) handle load via fallback
+# E2E_PROVIDERS=fake (default) | live
 #
 # Usage:
-#   make test-e2e-core                    # Quick core suite (services must be running)
-#   make run-e2e-core                     # Core suite with service startup/cleanup
-#   make run-e2e-core-repeat RUNS=3       # Run core suite multiple times consecutively
+#   make test-e2e-single                  # Test only (services must be running)
+#   make run-e2e-ci                       # Start stack + fake provider, run, clean up
+#   make run-e2e-live                     # Same, against live OpenRouter/Groq/OpenAI (manual)
+E2E_PROVIDERS ?= fake
 
-# Core E2E parameters (optimized for rate-limit safety)
-# - 1 job keeps load extremely low and minimizes rate-limit risk
-# - 15s cooldown ensures we stay under 30 RPM limit even with retries
-# - 120s per-job timeout handles slow LLM responses
-# - 8m global timeout allows for job + overhead
-E2E_CORE_TIMEOUT ?= 8m
-E2E_CORE_JOB_COUNT ?= 1
-E2E_INTER_JOB_COOLDOWN ?= 15s
-E2E_PER_JOB_TIMEOUT ?= 120s
+# Fail when the test did not run: go test exits 0 when -run matches nothing.
+define go_e2e_single
+	mkdir -p $(ARTIFACTS_DIR); \
+	$(GO) test -tags=e2e -v -race -timeout=$(1) -count=1 \
+		-run "TestE2E_Core_SingleJob$$" ./test/e2e/... | tee $(ARTIFACTS_DIR)/e2e-go-test.log; \
+	grep -q -- "--- PASS: TestE2E_Core_SingleJob" $(ARTIFACTS_DIR)/e2e-go-test.log || { echo "ERROR: TestE2E_Core_SingleJob did not run and pass"; exit 1; }
+endef
 
-# Run the main rate-limit-friendly core E2E test only
-# This is the recommended target for CI - runs 2 jobs with proper cooldowns
-test-e2e-core:
-	@set -euo pipefail; \
-	$(call log_info,Running rate-limit-friendly core E2E test...); \
-	$(call load_env); \
-	E2E_CORE_JOB_COUNT="$(E2E_CORE_JOB_COUNT)" \
-	E2E_INTER_JOB_COOLDOWN="$(E2E_INTER_JOB_COOLDOWN)" \
-	E2E_PER_JOB_TIMEOUT="$(E2E_PER_JOB_TIMEOUT)" \
-	$(GO) test -tags=e2e -v -race -timeout=$(E2E_CORE_TIMEOUT) -count=1 \
-		-run "TestE2E_Core_RateLimitFriendly$$" ./test/e2e/...
-
-# Run single-job core E2E test (fastest possible E2E validation)
-test-e2e-single:
+# Run the single-job core E2E test against an already running stack
+test-e2e-single test-e2e-ci:
 	@set -euo pipefail; \
 	$(call log_info,Running single-job E2E test...); \
 	$(call load_env); \
-	$(GO) test -tags=e2e -v -race -timeout=3m -count=1 \
-		-run "TestE2E_Core_SingleJob" ./test/e2e/...
+	$(call go_e2e_single,3m)
 
-# Run core E2E with service startup and cleanup
-# This is the recommended CI target - starts services, runs the core test, and cleans up
-run-e2e-core:
-	@set -euo pipefail; \
-	$(call log_info,Starting rate-limit-friendly core E2E suite...); \
-	$(call log_info,Configuration: jobs=$(E2E_CORE_JOB_COUNT), cooldown=$(E2E_INTER_JOB_COOLDOWN), per_job_timeout=$(E2E_PER_JOB_TIMEOUT)); \
-	$(call load_env); \
-	rm -rf $(ARTIFACTS_DIR)/* || true; \
-	mkdir -p $(ARTIFACTS_DIR); \
-	$(call log_info,Starting services...); \
-	$(DOCKER_COMPOSE) $(compose_files_args) up -d --build; \
-	trap 'echo "==> E2E cleanup..."; $(call comprehensive_cleanup); echo "==> Cleanup completed"' EXIT; \
-	$(call wait_for_postgres); \
-	$(call verify_database_schema); \
-	$(call wait_for_healthz); \
-	$(call log_info,Running core E2E test...); \
-	E2E_CORE_JOB_COUNT="$(E2E_CORE_JOB_COUNT)" \
-	E2E_INTER_JOB_COOLDOWN="$(E2E_INTER_JOB_COOLDOWN)" \
-	E2E_PER_JOB_TIMEOUT="$(E2E_PER_JOB_TIMEOUT)" \
-	$(GO) test -tags=e2e -v -race -timeout=$(E2E_CORE_TIMEOUT) -count=1 \
-		-run "TestE2E_Core_RateLimitFriendly$$" ./test/e2e/...; \
-	$(call log_info,Core E2E test completed successfully)
-
-# Run CI-focused E2E tests (single canonical variant, rate-limit safe)
-# This is the recommended target for CI pipelines - runs the single-job core test only
-test-e2e-ci:
-	@set -euo pipefail; \
-	$(call log_info,Running CI-focused E2E tests (single-job core variant only)...); \
-	$(call load_env); \
-	$(GO) test -tags=e2e -v -race -timeout=10m -count=1 \
-		-run "TestE2E_Core_SingleJob$$" ./test/e2e/...
-
-# Run CI E2E with service startup and cleanup (single-job core test only)
+# Run E2E with service startup and cleanup (single-job core test only)
+run-e2e-ci: compose_files_args += $(if $(filter fake,$(E2E_PROVIDERS)),-f docker-compose.e2e-fake.yml)
 run-e2e-ci:
 	@set -euo pipefail; \
-	$(call log_info,Starting CI-focused E2E suite (single-job core variant only)...); \
+	$(call log_info,Starting CI E2E suite (providers=$(E2E_PROVIDERS))...); \
 	$(call load_env); \
 	rm -rf $(ARTIFACTS_DIR)/* || true; \
 	mkdir -p $(ARTIFACTS_DIR); \
@@ -567,42 +518,16 @@ run-e2e-ci:
 	$(call wait_for_postgres); \
 	$(call verify_database_schema); \
 	$(call wait_for_healthz); \
-	$(call log_info,Running CI E2E tests (single-job core variant only)...); \
+	$(call log_info,Running CI E2E test...); \
 	E2E_INTER_JOB_COOLDOWN=0s \
 	E2E_PER_JOB_TIMEOUT=120s \
-	$(GO) test -tags=e2e -v -race -timeout=10m -count=1 \
-		-run "TestE2E_Core_SingleJob$$" ./test/e2e/...; \
-	$(call log_info,CI E2E tests completed successfully)
+	$(call go_e2e_single,10m); \
+	$(call log_info,CI E2E test completed successfully)
 
-# Run core E2E multiple times consecutively to validate rate-limit safety
-# Usage: make run-e2e-core-repeat RUNS=2
-# This target validates that the algorithm can handle back-to-back test runs
-RUNS ?= 2
-run-e2e-core-repeat:
-	@set -euo pipefail; \
-	$(call log_info,Running core E2E $(RUNS) times consecutively to validate rate-limit safety...); \
-	$(call load_env); \
-	rm -rf $(ARTIFACTS_DIR)/* || true; \
-	mkdir -p $(ARTIFACTS_DIR); \
-	$(call log_info,Starting services...); \
-	$(DOCKER_COMPOSE) $(compose_files_args) up -d --build; \
-	trap 'echo "==> E2E cleanup..."; $(call comprehensive_cleanup); echo "==> Cleanup completed"' EXIT; \
-	$(call wait_for_postgres); \
-	$(call verify_database_schema); \
-	$(call wait_for_healthz); \
-	for i in $$(seq 1 $(RUNS)); do \
-		$(call log_info,=== Run $$i of $(RUNS) ===); \
-		E2E_CORE_JOB_COUNT=1 \
-		E2E_INTER_JOB_COOLDOWN="$(E2E_INTER_JOB_COOLDOWN)" \
-		E2E_PER_JOB_TIMEOUT="$(E2E_PER_JOB_TIMEOUT)" \
-		$(GO) test -tags=e2e -v -race -timeout=5m -count=1 \
-			-run "TestE2E_Core_RateLimitFriendly$$" ./test/e2e/...; \
-		if [ $$i -lt $(RUNS) ]; then \
-			$(call log_info,Cooldown between runs: 60s); \
-			sleep 60; \
-		fi; \
-	done; \
-	$(call log_info,All $(RUNS) runs completed successfully - rate-limit algorithm validated!)
+# Manual live-provider smoke: spends real quota. Not run on tag deploys.
+run-e2e-live:
+	$(MAKE) run-e2e-ci E2E_PROVIDERS=live
+
 
  cover:
 	$(GO) tool cover -html=coverage/coverage.unit.out -o coverage/coverage.html
@@ -705,20 +630,6 @@ define run_e2e_tests
 		E2E_BASE_URL="$(E2E_BASE_URL)" E2E_WORKER_REPLICAS="$(E2E_WORKER_REPLICAS)" E2E_AI_TIMEOUT="$(E2E_AI_TIMEOUT)" E2E_POLL_INTERVAL="$(E2E_POLL_INTERVAL)" E2E_INTER_PAIR_DELAY="$(E2E_INTER_PAIR_DELAY)" $(GO) test -tags=e2e -v -race -timeout=$(E2E_TIMEOUT) -failfast -count=1 -parallel=$(E2E_PARALLEL) ./test/e2e/... 2>&1 | eval "$$GO_TEE"; \
 	else \
 		E2E_WORKER_REPLICAS="$(E2E_WORKER_REPLICAS)" E2E_AI_TIMEOUT="$(E2E_AI_TIMEOUT)" E2E_POLL_INTERVAL="$(E2E_POLL_INTERVAL)" E2E_INTER_PAIR_DELAY="$(E2E_INTER_PAIR_DELAY)" $(GO) test -tags=e2e -v -race -timeout=$(E2E_TIMEOUT) -failfast -count=1 -parallel=$(E2E_PARALLEL) ./test/e2e/... 2>&1 | eval "$$GO_TEE"; \
-	fi
-endef
-
-define run_comprehensive_smoke_tests
-	$(call log_info,Loading .env file...); \
-	$(call load_env); \
-	$(call log_info,Running comprehensive smoke E2E tests with all test data and scenarios...); \
-	$(call log_info,Configuration: parallel=$(E2E_PARALLEL), workers=$(E2E_WORKER_REPLICAS)); \
-	$(call log_info,AI timeout: $(E2E_AI_TIMEOUT), Poll interval: $(E2E_POLL_INTERVAL)); \
-	$(call log_info,Testing all available CV/project pairs, edge cases, and performance scenarios...); \
-	if [ -n "$(E2E_BASE_URL)" ]; then \
-		E2E_BASE_URL="$(E2E_BASE_URL)" E2E_WORKER_REPLICAS="$(E2E_WORKER_REPLICAS)" E2E_AI_TIMEOUT="$(E2E_AI_TIMEOUT)" E2E_POLL_INTERVAL="$(E2E_POLL_INTERVAL)" $(GO) test -tags=e2e -v -race -timeout=$(E2E_TIMEOUT) -failfast -count=1 -parallel=$(E2E_PARALLEL) -run "TestE2E_ComprehensiveSmoke|TestE2E_EdgeCaseSmoke|TestE2E_PerformanceSmoke" ./test/e2e/...; \
-	else \
-		E2E_WORKER_REPLICAS="$(E2E_WORKER_REPLICAS)" E2E_AI_TIMEOUT="$(E2E_AI_TIMEOUT)" E2E_POLL_INTERVAL="$(E2E_POLL_INTERVAL)" $(GO) test -tags=e2e -v -race -timeout=$(E2E_TIMEOUT) -failfast -count=1 -parallel=$(E2E_PARALLEL) -run "TestE2E_ComprehensiveSmoke|TestE2E_EdgeCaseSmoke|TestE2E_PerformanceSmoke" ./test/e2e/...; \
 	fi
 endef
 
@@ -861,7 +772,9 @@ docker-cleanup:
 # Show E2E test help
 e2e-help:
 	@echo "E2E Test Commands:"
-	@echo "  make test-e2e                  - Local E2E run (assumes services already running)"
+	@echo "  make test-e2e                  - Single-job E2E test against a running stack"
+	@echo "  make run-e2e-ci                - Start stack with the fake provider, run the E2E test, clean up"
+	@echo "  make run-e2e-live              - Same, against live OpenRouter/Groq/OpenAI (spends quota)"
 	@echo "  make run-e2e-tests             - Full E2E run with optional docker-compose services and logs"
 	@echo "  make docker-cleanup            - Comprehensive Docker cleanup (containers, volumes, networks)"
 	@echo ""
@@ -870,7 +783,8 @@ e2e-help:
 	@echo "  E2E_START_SERVICES=true/false  - Start Docker services (default: false)"
 	@echo "  E2E_BASE_URL=<url>             - Base URL for tests"
 	@echo "  E2E_LOG_DIR=<dir>              - Directory for logs"
-	@echo "  E2E_PARALLEL=<num>             - Parallel test execution (default: 8)"
+	@echo "  E2E_PARALLEL=<num>             - Parallel test execution (default: 2)"
+	@echo "  E2E_PROVIDERS=fake|live        - Provider for run-e2e-ci (default: fake)"
 	@echo ""
 	@echo "Note: run-e2e-tests uses docker-compose.yml with a single optimized worker by default"
 	@echo "      (CONSUMER_MAX_CONCURRENCY=1 by default for free-tier safety; increase only if your AI quotas allow)"
