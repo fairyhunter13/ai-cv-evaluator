@@ -4,6 +4,7 @@ PATH := $(PWD)/bin:$(PATH)
 APP_NAME := ai-cv-evaluator
 GO := go
 GOFLAGS := -trimpath
+OKF_VALIDATE ?= $(HOME)/git/github.com/open-knowledge-format/open-knowledge-format/skills/okf-generate/scripts/validate.py
 GOTOOLCHAIN := auto
 CGO_ENABLED ?= 0
 SOPS_AGE_KEY_FILE ?= $(HOME)/.config/sops/age/keys.txt
@@ -189,19 +190,11 @@ lint-docs:
 		fi; \
 	fi
 
-# -Werror blocks: the bundle is warning-free, so a warning can only be a new dangling link or
-# orphan. A broken link is a *warning* -- plain `check` prints it and exits 0, which is the gap.
-# The advisory `lint-knowledge-strict` sibling is gone: a target that always exited 0 reported
-# nothing a build could act on.
 lint-knowledge:
 	@if [ ! -d knowledge ]; then \
 		echo "No knowledge/ bundle; skipping"; \
-	elif [ -x $(PWD)/bin/okfrules ]; then \
-		$(PWD)/bin/okfrules check -Werror knowledge; \
-	elif command -v okfrules >/dev/null 2>&1; then \
-		okfrules check -Werror knowledge; \
 	else \
-		echo "okfrules not installed; run make tools"; exit 1; \
+		python3 $(OKF_VALIDATE) knowledge --strict; \
 	fi
 
 lint-all: lint-backend lint-frontend lint-infra lint-docs lint-knowledge
@@ -705,8 +698,6 @@ docker-build-ci:
 	GOBIN=$(PWD)/bin $(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
 	GOBIN=$(PWD)/bin $(GO) install golang.org/x/vuln/cmd/govulncheck@v1.4.0
 	GOBIN=$(PWD)/bin $(GO) install gotest.tools/gotestsum@latest
-	# Pinned, unlike the others: this one decides whether lint-knowledge is green.
-	GOBIN=$(PWD)/bin $(GO) install github.com/fairyhunter13/okf/cmd/okfrules@v0.6.1
 
 
 # Security scan: gosec with SARIF output

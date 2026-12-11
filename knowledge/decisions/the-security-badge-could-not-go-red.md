@@ -1,14 +1,13 @@
 ---
 type: Decision
-resource: .github/workflows/security.yml
+resource: ../../.github/workflows/security.yml
 title: The security badge could not go red for a finding
 description: Every one of security.yml's eleven steps carried continue-on-error, so the Security Scans badge was green by construction. Govulncheck is now strict and the remaining ten are fail-open by decision.
 tags: [ci, security, gates]
-status: stable
 generated: {by: claude/opus-5, at: 2026-08-21T00:00:00Z}
 sources:
   - id: workflow-security
-    resource: .github/workflows/security.yml
+    resource: ../../.github/workflows/security.yml
     title: "Security Scans workflow"
     last_modified: 2026-08-21T00:00:00Z
 ---
@@ -36,7 +35,7 @@ strict scheduled scan exists for.
 
 The step installs `govulncheck@latest` rather than a pin, deliberately. Pinning the binary does
 not make the verdict reproducible, because the vulnerability database is fetched at run time
-either way. The pin that mattered was `okfrules`, whose version decides a verdict on its own.
+either way. The pin that mattered was the OKF validator, whose version decides a verdict on its own.
 
 # A red step reddens the badge and blocks nothing
 

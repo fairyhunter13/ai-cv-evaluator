@@ -1,10 +1,9 @@
 ---
 type: Defect
-resource: Makefile
+resource: ../../Makefile
 title: make test-e2e runs zero tests and exits 0
 description: Every E2E target filtered on -run TestE2E_Core_RateLimitFriendly$, a name no test has, so the README's E2E command passed vacuously. Fixed 2026-10-30.
 tags: [e2e, ci, testing]
-status: stable
 generated: {by: claude/opus-5, at: 2026-08-17T00:00:00Z}
 ---
 
@@ -42,10 +41,10 @@ drops `-run` and lets the build tag do the selecting.
 
 # The same shape in the knowledge gate
 
-`lint-knowledge` had it too, found 2026-08-17: it ran `okf check knowledge` only when `okf` was on
-PATH and printed "skipping" otherwise, and `make tools` never installed `okf`. Every hosted CI run
+`lint-knowledge` had it too, found 2026-08-17: it ran the OKF checker only when it was on
+PATH and printed "skipping" otherwise, and `make tools` never installed it. Every hosted CI run
 logged the skip and passed, so the bundle was gated only on developer machines that happened to have
-the binary. Fixed by installing `okf` in `tools` and exiting 1 when it is still absent. A gate whose
+the binary. Fixed by exiting 1 when the checker is absent. A gate whose
 tool is optional is not a gate, which is the same lesson as a selector that can match nothing.
 
 # And the version it installed was floating

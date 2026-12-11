@@ -80,6 +80,11 @@ jobs:
         run: |
           test -d admin-frontend/dist || {
             echo "Frontend build missing" >&2; exit 1; }
+      - name: Fetch the OKF v0.3 validator
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/open-knowledge-format/open-knowledge-format/dfef2d1572aba0f9a1b7d305f6cf02836b62cce1/skills/okf-generate/scripts/validate.py -o "$RUNNER_TEMP/okf-validate.py"
+          python3 -m pip install --quiet pyyaml
+          echo "OKF_VALIDATE=$RUNNER_TEMP/okf-validate.py" >> "$GITHUB_ENV"
       - name: Lint (backend/frontend/infra/docs/knowledge)
         run: make lint-all
 

@@ -1,18 +1,18 @@
 ---
 type: Attested Computation
-resource: internal/adapter/queue/redpanda/integrated_evaluation_handler.go
+resource: ../../internal/adapter/queue/redpanda/integrated_evaluation_handler.go
 title: Candidate evaluation
 description: The scoring computation, its parameters, and the executor receipt it does not yet write. That missing receipt is why no score in the results table can be attested.
 tags: [scoring, attestation, provenance]
 status: draft
 runtime: go
-computation: internal/adapter/queue/redpanda/integrated_evaluation_handler.go
+computation: ../../internal/adapter/queue/redpanda/integrated_evaluation_handler.go
 parameters:
   - { name: job_id, type: string, required: true }
   - { name: cv_text, type: string, required: true }
   - { name: project_text, type: string, required: true }
 executor:
-  resource: cmd/worker
+  resource: ../../cmd/worker
   receipt: [job_id, git_sha, model_id, provider, prompt_version, path_taken, temperature, max_tokens, attempts, raw_scores]
 attester:
   resource: ../references/attesters/evaluation_receipt.py

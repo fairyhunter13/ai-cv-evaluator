@@ -1,8 +1,11 @@
 ---
-okf_version: "0.2"
+okf_version: "0.3"
+title: ai-cv-evaluator knowledge
+description: Decisions, constraints and runbooks that explain why ai-cv-evaluator is built the way it is.
+license: GPL-3.0-only
 ---
 
-Durable knowledge for this service, as an OKF v0.2 bundle. Read what touches your task before
+Durable knowledge for this service, as an OKF v0.3 bundle. Read what touches your task before
 starting; write it back in the same commit as the code.
 
 This repo has no ADR tree and no `CLAUDE.md`, so rationale had been accumulating in commit bodies.

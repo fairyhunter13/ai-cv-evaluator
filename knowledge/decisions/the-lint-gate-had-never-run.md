@@ -1,13 +1,10 @@
 ---
 type: Decision
-resource: .golangci.yml
+resource: ../../.golangci.yml
 title: The lint gate had never run
 description: A v2 version key sat over v1 directives, and a pinned binary was installed and then not invoked. So golangci-lint never executed on this module until 2026-08-15.
 tags: [lint, ci, toolchain]
-status: stable
 generated: {by: claude/opus-5, at: 2026-08-17T00:00:00Z}
-verified:
-  - { by: process:okf-verify, at: 2026-08-21T02:26:57Z }
 sources:
   - id: commit-5c122fb
     resource: commit 5c122fb
