@@ -24,7 +24,8 @@ Start at [Candidate evaluation](computations/candidate-evaluation.md).
   table can be attested.
 * [constraints](constraints/index.md) - What the scorer's environment fixes: container limits sized to a 1.9 GB server, and a failed step that changes which scorer runs.
 * [decisions](decisions/index.md) - What this repo gates, and what it still advertises. A lint
-  gate that had never run, a bundle gate that asserts its own installation, and observability the
+  gate that had never run, a security badge that could not go red,
+  and observability the
   docs still promise.
 * [defects](defects/index.md) - Three failures that each reported success: a green E2E target running zero tests, scores fabricated from unrelated fields, and the disk-full outage.
 * [policies](policies/index.md) - Five weighted parameters scored 1-5 — correctness 30, code quality 25, resilience 20, documentation 15, creativity 10 — stated only inside a Go prompt literal.
