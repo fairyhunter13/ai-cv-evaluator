@@ -3,9 +3,11 @@ package postgres_test
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -507,7 +509,7 @@ func TestJobRepo_CountWithFilters(t *testing.T) {
 		*(dest[0].(*int64)) = count
 	}).Return(nil).Once()
 
-	pool.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(mockRow).Once()
+	pool.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(mockRow).Once()
 	count, err = repo.CountWithFilters(ctx, "job-1", "")
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), count)
@@ -533,7 +535,7 @@ func TestJobRepo_CountWithFilters(t *testing.T) {
 		*(dest[0].(*int64)) = count
 	}).Return(nil).Once()
 
-	pool.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(mockRow).Once()
+	pool.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(mockRow).Once()
 	count, err = repo.CountWithFilters(ctx, "job-1", "completed")
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), count)
@@ -573,7 +575,7 @@ func TestJobRepo_ListWithFilters_SearchOnly(t *testing.T) {
 	mockRows.On("Err").Return(nil).Once()
 	mockRows.On("Close").Return().Maybe()
 
-	pool.EXPECT().Query(mock.Anything, mock.Anything, mock.Anything).Return(mockRows, nil).Once()
+	pool.EXPECT().Query(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(mockRows, nil).Once()
 	jobs, err := repo.ListWithFilters(ctx, 0, 10, "job-1", "")
 	require.NoError(t, err)
 	assert.Empty(t, jobs)
@@ -589,8 +591,73 @@ func TestJobRepo_ListWithFilters_BothFilters(t *testing.T) {
 	mockRows.On("Err").Return(nil).Once()
 	mockRows.On("Close").Return().Maybe()
 
-	pool.EXPECT().Query(mock.Anything, mock.Anything, mock.Anything).Return(mockRows, nil).Once()
+	pool.EXPECT().Query(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(mockRows, nil).Once()
 	jobs, err := repo.ListWithFilters(ctx, 0, 10, "job-1", "completed")
 	require.NoError(t, err)
 	assert.Empty(t, jobs)
+}
+
+func TestJobRepo_ListWithFilters_SearchWordsSQL(t *testing.T) {
+	cases := []struct {
+		name       string
+		search     string
+		wantArgs   []any
+		wantGroups int
+		wantLimit  string
+		wantEscape string
+	}{
+		{"two words", "job 1", []any{"%job%", "%job%", "%job%", "%1%", "%1%", "%1%", 10, 0}, 2, "LIMIT $7 OFFSET $8", ""},
+		{"underscore is literal", "a_b", []any{`%a\_b%`, `%a\_b%`, `%a\_b%`, 10, 0}, 1, "LIMIT $4 OFFSET $5", `ESCAPE '\'`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := postgres.NewMockPgxPool(t)
+			repo := postgres.NewJobRepo(pool)
+
+			mockRows := mocks.NewMockRows(t)
+			mockRows.On("Next").Return(false).Once()
+			mockRows.On("Err").Return(nil).Once()
+			mockRows.On("Close").Return().Maybe()
+
+			var gotSQL string
+			var gotArgs []any
+			pool.EXPECT().Query(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+				func(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+					gotSQL, gotArgs = sql, args
+					return mockRows, nil
+				}).Once()
+			_, err := repo.ListWithFilters(context.Background(), 0, 10, tc.search, "")
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantArgs, gotArgs)
+			assert.Equal(t, tc.wantGroups, strings.Count(gotSQL, "(id ILIKE"))
+			if tc.wantGroups == 2 {
+				assert.Contains(t, gotSQL, "') AND (id ILIKE")
+			}
+			assert.Contains(t, gotSQL, tc.wantLimit)
+			if tc.wantEscape != "" {
+				assert.Contains(t, gotSQL, tc.wantEscape)
+			}
+		})
+	}
+}
+
+func TestJobRepo_CountWithFilters_SearchWordsSQL(t *testing.T) {
+	pool := postgres.NewMockPgxPool(t)
+	repo := postgres.NewJobRepo(pool)
+
+	mockRow := mocks.NewMockRow(t)
+	mockRow.On("Scan", mock.Anything).Return(nil).Once()
+
+	var gotSQL string
+	var gotArgs []any
+	pool.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, sql string, args ...any) pgx.Row {
+			gotSQL, gotArgs = sql, args
+			return mockRow
+		}).Once()
+	_, err := repo.CountWithFilters(context.Background(), "job 1", "")
+	require.NoError(t, err)
+	assert.Equal(t, []any{"%job%", "%job%", "%job%", "%1%", "%1%", "%1%"}, gotArgs)
+	assert.Equal(t, 2, strings.Count(gotSQL, "(id ILIKE"))
+	assert.Contains(t, gotSQL, "ESCAPE '\\'")
 }

@@ -146,6 +146,10 @@ func ValidateSearchQuery(query string) ValidationResult {
 		}
 	}
 
+	if len(strings.Fields(query)) > 10 {
+		return ValidationResult{Valid: false, Errors: []ValidationError{{Field: "search", Code: "TOO_MANY_TERMS", Message: "Search query has too many words (max 10)"}}}
+	}
+
 	return ValidationResult{Valid: true}
 }
 

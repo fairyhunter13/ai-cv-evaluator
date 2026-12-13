@@ -486,7 +486,7 @@ E2E_PROVIDERS ?= fake
 define go_e2e_single
 	mkdir -p $(ARTIFACTS_DIR); \
 	$(GO) test -tags=e2e -v -race -timeout=$(1) -count=1 \
-		-run "TestE2E_Core_SingleJob$$" ./test/e2e/... | tee $(ARTIFACTS_DIR)/e2e-go-test.log; \
+		-run '^TestE2E_Core_' ./test/e2e/... | tee $(ARTIFACTS_DIR)/e2e-go-test.log; \
 	grep -q -- "--- PASS: TestE2E_Core_SingleJob" $(ARTIFACTS_DIR)/e2e-go-test.log || { echo "ERROR: TestE2E_Core_SingleJob did not run and pass"; exit 1; }
 endef
 

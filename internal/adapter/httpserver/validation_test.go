@@ -50,6 +50,14 @@ func TestValidateSearchQuery(t *testing.T) {
 	if res.Valid || res.Errors[0].Code != "INVALID_FORMAT" {
 		t.Fatalf("expected INVALID_FORMAT error, got %+v", res)
 	}
+
+	res = ValidateSearchQuery("a b c d e f g h i j k")
+	if res.Valid || res.Errors[0].Code != "TOO_MANY_TERMS" {
+		t.Fatalf("expected TOO_MANY_TERMS error, got %+v", res)
+	}
+	if !ValidateSearchQuery("a b c d e f g h i j").Valid {
+		t.Fatalf("ten words should be valid")
+	}
 }
 
 func TestValidateStatus(t *testing.T) {

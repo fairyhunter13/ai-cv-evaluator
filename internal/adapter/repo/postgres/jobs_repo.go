@@ -8,6 +8,7 @@ package postgres
 import (
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,6 +18,20 @@ import (
 
 	"github.com/fairyhunter13/ai-cv-evaluator/internal/domain"
 )
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func jobSearchClause(search string, argIndex int, args []interface{}) (string, []interface{}, int) {
+	tokens := strings.Fields(search)
+	parts := make([]string, 0, len(tokens))
+	for _, t := range tokens {
+		p := "%" + likeEscaper.Replace(t) + "%"
+		parts = append(parts, fmt.Sprintf(`(id ILIKE $%d ESCAPE '\' OR cv_id ILIKE $%d ESCAPE '\' OR project_id ILIKE $%d ESCAPE '\')`, argIndex, argIndex+1, argIndex+2))
+		args = append(args, p, p, p)
+		argIndex += 3
+	}
+	return strings.Join(parts, " AND "), args, argIndex
+}
 
 // JobRepo persists and loads jobs from PostgreSQL using a minimal pgx pool.
 type JobRepo struct{ Pool PgxPool }
@@ -299,16 +314,14 @@ func (r *JobRepo) ListWithFilters(ctx domain.Context, offset, limit int, search,
 	}
 
 	// Add search filter if provided
-	if search != "" {
+	if clause, a, next := jobSearchClause(search, argIndex, args); clause != "" {
 		if whereClause == "" {
 			whereClause = " WHERE "
 		} else {
 			whereClause += " AND "
 		}
-		searchPattern := "%" + search + "%"
-		whereClause += "(id ILIKE $" + fmt.Sprintf("%d", argIndex) + " OR cv_id ILIKE $" + fmt.Sprintf("%d", argIndex+1) + " OR project_id ILIKE $" + fmt.Sprintf("%d", argIndex+2) + ")"
-		args = append(args, searchPattern, searchPattern, searchPattern)
-		argIndex += 3
+		whereClause += clause
+		args, argIndex = a, next
 	}
 
 	// Add ordering and pagination
@@ -362,15 +375,14 @@ func (r *JobRepo) CountWithFilters(ctx domain.Context, search, status string) (i
 	}
 
 	// Add search filter if provided
-	if search != "" {
+	if clause, a, _ := jobSearchClause(search, argIndex, args); clause != "" {
 		if whereClause == "" {
 			whereClause = " WHERE "
 		} else {
 			whereClause += " AND "
 		}
-		searchPattern := "%" + search + "%"
-		whereClause += "(id ILIKE $" + fmt.Sprintf("%d", argIndex) + " OR cv_id ILIKE $" + fmt.Sprintf("%d", argIndex+1) + " OR project_id ILIKE $" + fmt.Sprintf("%d", argIndex+2) + ")"
-		args = append(args, searchPattern, searchPattern, searchPattern)
+		whereClause += clause
+		args = a
 	}
 
 	query := baseQuery + whereClause
