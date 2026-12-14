@@ -1,5 +1,9 @@
 # Bundle history
 
+## 2026-12-15
+
+* **Addition**: Documented the admin Jobs search rule in references/admin-job-search.
+
 ## 2026-12-12
 
 * **Update**: Fixed the decisions description after the gate concepts were deleted.
